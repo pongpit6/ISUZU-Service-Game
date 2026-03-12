@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Isuzu Service Match</title>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --isuzu-red: #ED1A3B;
+            --isuzu-red-hover: #c4132f;
+            --isuzu-dark: #1a1a1a;
+            --isuzu-darker: #111111;
+            --isuzu-light: #f4f4f4;
+            --isuzu-white: #ffffff;
+            --isuzu-gold: #F5B041;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Prompt', sans-serif;
+        }
+
+        body {
+            background-color: var(--isuzu-darker);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* The main game container */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 800px;
+            background: linear-gradient(135deg, #ABDCFF 10%, #0396FF 100%);
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: background 1s ease;
+        }
+
+        /* ---------------- HUD (Heads Up Display) ---------------- */
+        #hud-container {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            border-bottom: 4px solid var(--isuzu-red);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            z-index: 5;
+            display: none;
+            flex-direction: column;
+            flex: 0 0 auto;
+            position: relative;
+        }
+
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 15px;
+        }
+
+        .hud-row.sub {
+            background: rgba(240, 240, 240, 0.9);
+            padding: 6px 15px;
+            border-top: 1px solid #ddd;
+        }
+
+        .hud-item {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+        .hud-item.left { align-items: flex-start; }
+        .hud-item.center { align-items: center; }
+        .hud-item.right { align-items: flex-end; }
+
+        .label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: -2px;
+        }
+
+        .val {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: var(--isuzu-darker);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .val.highlight { color: var(--isuzu-red); font-size: 1.4rem; }
+        .val.score { color: var(--isuzu-gold); text-shadow: 1px 1px 0 #333; font-size: 1.2rem; }
+        .val.combo { color: #8e44ad; }
+        .val.mistakes { font-size: 1.2rem; }
+        .val.danger { color: var(--isuzu-red); animation: pulse 1s infinite; }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); color: #ff0000; }
+            100% { transform: scale(1); }
+        }
+
+        #btn-mute {
+            position: absolute;
+            top: 5px;
+            right: 15px;
+            background: none;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            z-index: 10;
+        }
+
+        #memorize-bar-container {
+            width: 100%;
+            height: 5px;
+            background: rgba(0,0,0,0.2);
+            display: none;
+        }
+        #memorize-bar {
+            height: 100%;
+            background: var(--isuzu-red);
+            width: 100%;
+            transition: width 0.1s linear;
+        }
+
+        /* ---------------- Canvas Wrapper ---------------- */
+        #canvas-wrapper {
+            flex: 1 1 auto;
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* ---------------- Overlays & Modals ---------------- */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex; justify-content: center; align-items: center;
+            z-index: 20;
+        }
+
+        .screen {
+            background: rgba(17, 17, 17, 0.85);
+            backdrop-filter: blur(5px);
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            padding: 20px;
+            pointer-events: auto;
+            opacity: 1;
+            transition: opacity 0.4s ease;
+        }
+
+        .screen.hidden { display: none; opacity: 0; pointer-events: none; }
+
+        .modal {
+            background: var(--isuzu-white);
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+            max-width: 95%; width: 420px;
+            transform: translateY(0) scale(1);
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative; overflow: hidden;
+            pointer-events: auto;
+        }
+        .modal-scrollable { max-height: 80vh; overflow-y: auto; }
+
+        .modal::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 6px; background: var(--isuzu-red);
+        }
+
+        @keyframes popIn {
+            0% { transform: translateY(30px) scale(0.9); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        .logo-title { color: var(--isuzu-dark); font-size: 2rem; font-weight: 800; margin-bottom: 5px; line-height: 1.2; }
+        .logo-title span { color: var(--isuzu-red); }
+        .subtitle { color: #666; font-size: 0.95rem; margin-bottom: 20px; }
+        
+        .stats-text { font-size: 1.1rem; color: var(--isuzu-dark); margin-bottom: 5px; font-weight: 600; }
+        .stats-highlight { color: var(--isuzu-red); font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+        input[type="text"] {
+            width: 100%; padding: 12px 15px; margin: 10px 0 20px 0;
+            border: 2px solid #ddd; border-radius: 8px; font-size: 1.1rem;
+            text-align: center; outline: none; font-family: 'Prompt', sans-serif;
+        }
+        input[type="text"]:focus { border-color: var(--isuzu-red); }
+
+        .btn {
+            background-color: var(--isuzu-red); color: var(--isuzu-white); border: none;
+            padding: 14px 20px; font-size: 1rem; font-weight: 600; border-radius: 10px;
+            cursor: pointer; margin: 6px 0; width: 100%;
+            box-shadow: 0 4px 10px rgba(237, 26, 59, 0.3); transition: all 0.2s ease;
+        }
+        .btn:active { transform: scale(0.95); }
+        .btn:hover { background-color: var(--isuzu-red-hover); transform: translateY(-2px); }
+        
+        .btn-secondary { background-color: #f0f0f0; color: var(--isuzu-dark); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .btn-secondary:hover { background-color: #e4e4e4; }
+        .btn-success { background-color: #28a745; box-shadow: 0 4px 10px rgba(40, 167, 69, 0.3); }
+        .btn-success:hover { background-color: #218838; }
+
+        /* Mystery Box Animation */
+        @keyframes floatBox {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            25% { transform: translateY(-10px) rotate(-5deg); }
+            75% { transform: translateY(-10px) rotate(5deg); }
+        }
+        .mystery-box-icon {
+            font-size: 6rem;
+            display: inline-block;
+            animation: floatBox 2s infinite ease-in-out;
+            text-shadow: 0 10px 15px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        }
+        .mystery-box-icon:active { transform: scale(0.9) !important; animation: none; }
+        
+        #box-container {
+            background: #f9f9f9;
+            border: 3px dashed #ccc;
+            border-radius: 15px;
+            padding: 30px 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        #box-container:hover { border-color: var(--isuzu-gold); background: #fffcf5; }
+
+        .rule-list { text-align: left; font-size: 0.9rem; color: #444; margin-bottom: 20px; padding-left: 10px; }
+        .rule-list li { margin-bottom: 8px; }
+        .rule-list strong { color: var(--isuzu-red); }
+
+        #toast {
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: rgba(0, 0, 0, 0.85); color: white; padding: 12px 24px; border-radius: 30px;
+            font-size: 0.95rem; font-weight: 600; opacity: 0; pointer-events: none;
+            transition: all 0.3s ease; z-index: 100; white-space: nowrap;
+        }
+        #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+        @media (max-width: 450px) {
+            .label { font-size: 0.65rem; }
+            .val { font-size: 1rem; }
+            .val.highlight { font-size: 1.2rem; }
+            .modal { padding: 20px 15px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    
+    <!-- HUD -->
+    <div id="hud-container">
+        <div class="hud-row">
+            <div class="hud-item left">
+                <span class="label">ผู้เล่น</span>
+                <span class="val" id="hud-name">Player</span>
+            </div>
+            <div class="hud-item center">
+                <span class="label">เวลา</span>
+                <span class="val highlight" id="hud-time">0:00.000</span>
+            </div>
+            <div class="hud-item right" style="padding-right: 30px;">
+                <span class="label">ระดับ</span>
+                <span class="val">Lv.<span id="hud-level">1</span></span>
+            </div>
+        </div>
+        <div class="hud-row sub">
+            <div class="hud-item left">
+                <span class="label">คะแนน</span>
+                <span class="val score" id="hud-score">0</span>
+            </div>
+            <div class="hud-item center">
+                <span class="label">คอมโบ (Stake)</span>
+                <span class="val combo" id="hud-streak">x0</span>
+            </div>
+            <div class="hud-item right">
+                <span class="label">พลาดได้</span>
+                <span class="val mistakes" id="hud-mistakes">2</span>
+            </div>
+        </div>
+        <button id="btn-mute" onclick="toggleMute()">🔊</button>
+        <div id="memorize-bar-container"><div id="memorize-bar"></div></div>
+    </div>
+
+    <!-- Canvas Wrapper -->
+    <div id="canvas-wrapper">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui-layer" class="overlay">
+            
+            <!-- Input Name Screen -->
+            <div id="screen-name" class="screen">
+                <div class="modal">
+                    <h1 class="logo-title"><span>ISUZU</span><br>SERVICE MATCH</h1>
+                    <p class="subtitle">กรอกชื่อของคุณเพื่อเริ่มเกม</p>
+                    <input type="text" id="player-name-input" placeholder="ชื่อของคุณ (ไม่เกิน 20 ตัวอักษร)" maxlength="20" autocomplete="off">
+                    <button class="btn" onclick="saveNameAndStart()">เริ่มเกม (PLAY)</button>
+                    <button class="btn btn-secondary" onclick="showScreen('screen-howto')">กติกาและวิธีเล่น (HOW TO PLAY)</button>
+                </div>
+            </div>
+
+            <!-- How To Play Screen -->
+            <div id="screen-howto" class="screen hidden">
+                <div class="modal modal-scrollable">
+                    <h2 class="logo-title" style="font-size: 1.5rem; margin-bottom: 15px;">กติกาและวิธีเล่น</h2>
+                    <ul class="rule-list">
+                        <li><strong>1. สังเกตและจดจำ:</strong> ต้นด่านไพ่จะหงาย 3 วินาที ให้จำตำแหน่งภาพ</li>
+                        <li><strong>2. จับคู่:</strong> คลิกเปิดไพ่ทีละ 2 ใบเพื่อจับคู่</li>
+                        <li><strong>3. โควต้าความผิดพลาด:</strong> พลาดได้จำกัด (เริ่มที่ 2 ครั้ง) ถ้าเกิน เกมจะจบ</li>
+                        <li><strong>4. คะแนน & Combo:</strong> 
+                            จับคู่ถูกได้คะแนนพื้นฐาน 100 คะแนน <br>
+                            ทายถูกติดต่อกันจะได้ตัวคูณพิเศษ (x1.5, x2.0...) <br>
+                            *หากพลาด Combo จะกลับไปเริ่ม 0
+                        </li>
+                        <li><strong>5. กล่องสุ่มรางวัล:</strong> ผ่านด่านคู่ (2,4,6,8) จะมีกล่องสุ่มให้ลุ้นของรางวัลพิเศษ</li>
+                    </ul>
+                    <button class="btn" onclick="showScreen('screen-name')">กลับ (BACK)</button>
+                </div>
+            </div>
+
+            <!-- Mystery Box Screen -->
+            <div id="screen-mysterybox" class="screen hidden">
+                <div class="modal">
+                    <h2 class="logo-title" style="font-size: 1.6rem; color: var(--isuzu-gold);">ผ่านด่านสำเร็จ!</h2>
+                    <p class="subtitle">ได้เวลาลุ้นรางวัลพิเศษ</p>
+                    
+                    <div id="box-container" onclick="openMysteryBox()">
+                        <div class="mystery-box-icon">🎁</div>
+                        <p style="font-weight: 800; color: var(--isuzu-red); font-size: 1.2rem; margin-top: 10px;">คลิกเพื่อเปิดกล่องสุ่ม!</p>
+                    </div>
+
+                    <div id="reward-result" style="display: none; margin: 20px 0;">
+                        <div id="reward-icon" style="font-size: 4rem; margin-bottom: 10px; animation: popIn 0.5s;">✨</div>
+                        <h3 id="reward-title" style="color: var(--isuzu-dark); font-size: 1.4rem; font-weight: 800; margin-bottom: 5px;"></h3>
+                        <p id="reward-desc" style="color: #666; font-size: 1rem; margin-bottom: 25px;"></p>
+                        <button class="btn" onclick="continueFromBox()">ไปด่านต่อไป (NEXT LEVEL)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Game Over Screen -->
+            <div id="screen-gameover" class="screen hidden">
+                <div class="modal">
+                    <h1 class="logo-title" style="color: #333;">GAME <span style="color: var(--isuzu-red);">OVER</span></h1>
+                    <p class="subtitle" id="go-player-name">Player</p>
+                    <div class="stats-text">ไปถึงเลเวล: <span class="stats-highlight" id="go-level">1</span></div>
+                    <div class="stats-text">คะแนนรวม: <span class="stats-highlight" id="go-score">0</span></div>
+                    <div class="stats-text" style="margin-bottom: 20px;">เวลาที่ใช้: <span class="stats-highlight" id="go-time">0:00.000</span></div>
+                    
+                    <button class="btn btn-success" onclick="saveScoreImage()">บันทึกรูปคะแนน (SAVE IMAGE)</button>
+                    <button class="btn btn-secondary" onclick="copyReviewText()">แชร์ (COPY TEXT)</button>
+                    <button class="btn btn-secondary" onclick="resetFullGame()" style="margin-top: 10px;">เริ่มเล่นใหม่ (PLAY AGAIN)</button>
+                </div>
+            </div>
+
+            <!-- Game Win Screen -->
+            <div id="screen-win" class="screen hidden">
+                <div class="modal">
+                    <h1 class="logo-title"><span style="color: #4CAF50;">YOU WIN!</span></h1>
+                    <p class="subtitle">ยอดเยี่ยมมาก <span id="win-player-name" style="font-weight:bold;">Player</span>!</p>
+                    <div class="stats-text">คะแนนสุทธิ: <br><span class="stats-highlight" id="win-score" style="font-size: 2rem; color: var(--isuzu-gold);">0</span></div>
+                    <div class="stats-text" style="margin-bottom: 20px;">เวลาที่ใช้ไปทั้งหมด: <br><span class="stats-highlight" id="win-time">0:00.000</span></div>
+                    
+                    <button class="btn btn-success" onclick="saveScoreImage()">บันทึกรูปคะแนน (SAVE IMAGE)</button>
+                    <button class="btn btn-secondary" onclick="copyReviewText()">แชร์ (COPY TEXT)</button>
+                    <button class="btn btn-secondary" onclick="resetFullGame()" style="margin-top: 10px;">เริ่มเล่นใหม่ (PLAY AGAIN)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div id="toast">ข้อความ</div>
+</div>
+
+<script>
+    /** --- AUDIO ENGINE (Synthesizer) --- */
+    let audioCtx = null;
+    let soundEnabled = true;
+    let bgmInterval = null;
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function toggleMute() {
+        soundEnabled = !soundEnabled;
+        document.getElementById('btn-mute').innerText = soundEnabled ? '🔊' : '🔇';
+        if (!soundEnabled) stopBGM();
+        else if(gameState !== 'nameInput' && gameState !== 'howto') startBGM();
+    }
+
+    function playTone(freq, type, duration, vol = 0.1) {
+        if (!soundEnabled || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // Standard SFX
+    function sfxFlip() { playTone(400, 'triangle', 0.1, 0.05); }
+    function sfxMatch() { 
+        playTone(523.25, 'sine', 0.1, 0.1);
+        setTimeout(() => playTone(783.99, 'sine', 0.2, 0.1), 100);
+    }
+    function sfxMismatch() { playTone(150, 'sawtooth', 0.3, 0.1); }
+    function sfxWin() {
+        const notes = [261.63, 329.63, 392.00, 523.25];
+        notes.forEach((n, i) => setTimeout(() => playTone(n, 'square', 0.15, 0.1), i * 150));
+    }
+    function sfxLose() {
+        const notes = [392.00, 311.13, 261.63, 196.00];
+        notes.forEach((n, i) => setTimeout(() => playTone(n, 'sawtooth', 0.2, 0.1), i * 200));
+    }
+
+    // Mystery Box SFX
+    function sfxBoxAppear() { playTone(523.25, 'sine', 0.2, 0.05); }
+    function sfxBoxOpen() {
+        const notes = [261.63, 329.63, 392.00, 523.25]; // Rapid arpeggio
+        notes.forEach((n, i) => setTimeout(() => playTone(n, 'sine', 0.1, 0.1), i * 50));
+    }
+    function sfxRewardGood() {
+        // Bright winning chord
+        playTone(523.25, 'square', 0.4, 0.05); // C5
+        playTone(659.25, 'square', 0.4, 0.05); // E5
+        playTone(783.99, 'square', 0.4, 0.05); // G5
+        playTone(1046.50, 'square', 0.4, 0.05); // C6
+    }
+    function sfxRewardNothing() {
+        // Womp womp womp
+        const notes = [392.00, 370.00, 349.00, 329.63];
+        notes.forEach((n, i) => setTimeout(() => playTone(n, 'sawtooth', 0.3, 0.1), i * 250));
+    }
+
+    function startBGM() {
+        if (!soundEnabled || !audioCtx) return;
+        stopBGM();
+        const baseFreqs = [261.63, 329.63, 392.00];
+        let step = 0;
+        bgmInterval = setInterval(() => {
+            if (!soundEnabled) return;
+            const pitchShift = 1 + (level * 0.02); 
+            const freq = baseFreqs[step % baseFreqs.length] * pitchShift;
+            playTone(freq, 'sine', 0.2, 0.02);
+            step++;
+            if(step % 4 === 0) playTone(freq * 1.5, 'triangle', 0.1, 0.01);
+        }, 400 - (level * 10));
+    }
+
+    function stopBGM() {
+        if (bgmInterval) { clearInterval(bgmInterval); bgmInterval = null; }
+    }
+
+    /** --- SYSTEM & SETUP --- */
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('game-container');
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+
+    const screens = {
+        name: document.getElementById('screen-name'),
+        howto: document.getElementById('screen-howto'),
+        mysterybox: document.getElementById('screen-mysterybox'),
+        gameover: document.getElementById('screen-gameover'),
+        win: document.getElementById('screen-win')
+    };
+    
+    const toastEl = document.getElementById('toast');
+    const hudContainer = document.getElementById('hud-container');
+    const hudEls = {
+        name: document.getElementById('hud-name'),
+        level: document.getElementById('hud-level'),
+        time: document.getElementById('hud-time'),
+        mistakes: document.getElementById('hud-mistakes'),
+        score: document.getElementById('hud-score'),
+        streak: document.getElementById('hud-streak')
+    };
+    const memBarContainer = document.getElementById('memorize-bar-container');
+    const memBar = document.getElementById('memorize-bar');
+
+    const levelBackgrounds = [
+        "radial-gradient(circle at 50% 50%, #FFD194 0%, #70E1F5 100%)",
+        "linear-gradient(135deg, #ABDCFF 10%, #0396FF 100%)",
+        "linear-gradient(135deg, #81FBB8 10%, #28C76F 100%)",
+        "linear-gradient(135deg, #FDEB71 10%, #F8D800 100%)",
+        "linear-gradient(135deg, #FEB692 10%, #EA5455 100%)",
+        "linear-gradient(135deg, #CE9FFC 10%, #7367F0 100%)",
+        "linear-gradient(135deg, #90F7EC 10%, #32CCBC 100%)",
+        "linear-gradient(135deg, #FAD7A1 0%, #E96D71 100%)",
+        "linear-gradient(135deg, #3B2667 10%, #BC78EC 100%)",
+        "radial-gradient(circle at center, #ffffff 0%, #ED1A3B 100%)"
+    ];
+
+    const TOTAL_LEVELS = 10;
+    const MEMORIZE_TIME = 3.0; 
+    const FLIP_ANIM_SPEED = 12.0; 
+    const SHUFFLE_DURATION = 0.5; 
+    const BASE_SCORE = 100;
+
+    let playerName = "Guest";
+    let level = 1;
+    let globalTime = 0; 
+    
+    // Mistake System Variables
+    let mistakesAllowed = 2;
+    let permanentMistakes = 0; // Gained from box, stays forever
+    let tempMistakes = 0;      // Gained from box, disappears next level
+    let mistakesMade = 0;
+    
+    let score = 0;
+    let streak = 0; 
+    let boxOpened = false;
+
+    let gameState = 'nameInput'; 
+    let capturePreviousState = '';
+    let stateTimer = 0;
+    let lastTime = performance.now();
+    let animId;
+
+    let layout = { cw: 0, ch: 0, startX: 0, startY: 0, padding: 12, cols: 4, rows: 2 };
+    let cards = [];
+    let selectedCards = [];
+    let matchesFound = 0;
+    
+    let particles = [];
+    let floatingTexts = [];
+
+    let shuffleSequence = 0;
+    let maxShuffles = 0;
+    let shuffleProgress = 0;
+
+    /** --- EFFECTS CLASSES --- */
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x; this.y = y; this.color = color;
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 150 + 50;
+            this.vx = Math.cos(angle) * speed; this.vy = Math.sin(angle) * speed;
+            this.life = 1.0; this.size = Math.random() * 6 + 3; this.gravity = 200;
+        }
+        update(dt) { this.x += this.vx * dt; this.vy += this.gravity * dt; this.y += this.vy * dt; this.life -= dt * 1.2; }
+        draw(ctx) {
+            ctx.save(); ctx.globalAlpha = Math.max(0, this.life);
+            ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    class FloatingText {
+        constructor(x, y, text, color, isCombo = false) {
+            this.x = x; this.y = y; this.text = text; this.color = color;
+            this.life = 1.5; this.vy = -50; this.isCombo = isCombo;
+        }
+        update(dt) { this.y += this.vy * dt; this.life -= dt; }
+        draw(ctx) {
+            ctx.save(); ctx.globalAlpha = Math.max(0, this.life / 1.5);
+            ctx.fillStyle = this.color; ctx.textAlign = 'center';
+            ctx.font = `800 ${this.isCombo ? '30px' : '24px'} 'Prompt', sans-serif`;
+            ctx.shadowColor = 'black'; ctx.shadowBlur = 4;
+            ctx.lineWidth = 3; ctx.strokeStyle = '#333';
+            ctx.strokeText(this.text, this.x, this.y); ctx.fillText(this.text, this.x, this.y);
+            ctx.restore();
+        }
+    }
+
+    function spawnParticles(x, y, count = 20) {
+        const colors = ['#ED1A3B', '#F5B041', '#FFFFFF', '#5DADE2'];
+        for (let i = 0; i < count; i++) particles.push(new Particle(x, y, colors[Math.floor(Math.random() * colors.length)]));
+    }
+    function spawnFloatingText(x, y, text, isCombo = false) {
+        let color = isCombo ? '#F5B041' : '#4CAF50';
+        floatingTexts.push(new FloatingText(x, y, text, color, isCombo));
+    }
+
+    /** --- CARD CLASS --- */
+    class Card {
+        constructor(id, type, gridIndex) {
+            this.id = id; this.type = type; this.gridIndex = gridIndex;
+            this.x = 0; this.y = 0; this.prevX = 0; this.prevY = 0; this.targetX = 0; this.targetY = 0;
+            this.scaleX = 1; this.scaleY = 1; 
+            this.state = 'facedown'; this.flipping = false; this.targetState = 'facedown'; this.matchedAnimTimer = 0;
+            this.updatePositionFromGrid(); this.x = this.targetX; this.y = this.targetY;
+        }
+
+        updatePositionFromGrid() {
+            const col = this.gridIndex % layout.cols; const row = Math.floor(this.gridIndex / layout.cols);
+            this.targetX = layout.startX + col * (layout.cw + layout.padding);
+            this.targetY = layout.startY + row * (layout.ch + layout.padding);
+        }
+
+        draw(ctx) {
+            const cx = this.x + layout.cw / 2; const cy = this.y + layout.ch / 2;
+            ctx.save(); ctx.translate(cx, cy);
+            let currentScaleY = this.scaleY;
+            if (this.state === 'matched' && this.matchedAnimTimer > 0) { currentScaleY = 1 + Math.sin(this.matchedAnimTimer * Math.PI * 4) * 0.1; }
+            ctx.scale(this.scaleX, currentScaleY); ctx.translate(-cx, -cy);
+
+            if (this.scaleX > 0.1) {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath();
+                ctx.roundRect(this.x + 6, this.y + 10, layout.cw, layout.ch, 12); ctx.fill();
+            }
+
+            ctx.beginPath(); ctx.roundRect(this.x, this.y, layout.cw, layout.ch, 12);
+            
+            if (this.state === 'faceup' || this.state === 'matched') {
+                const gradient = ctx.createLinearGradient(this.x, this.y, this.x, this.y + layout.ch);
+                gradient.addColorStop(0, '#ffffff'); gradient.addColorStop(1, '#e8e8e8');
+                ctx.fillStyle = gradient; ctx.fill();
+                ctx.lineWidth = 3; ctx.strokeStyle = '#cccccc'; ctx.stroke();
+                this.drawIcon(ctx);
+                
+                if (this.state === 'matched') {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)'; ctx.fill();
+                    ctx.fillStyle = '#4CAF50'; ctx.beginPath(); ctx.arc(this.x + layout.cw - 15, this.y + 15, 12, 0, Math.PI*2); ctx.fill();
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath();
+                    ctx.moveTo(this.x + layout.cw - 19, this.y + 15); ctx.lineTo(this.x + layout.cw - 16, this.y + 19); ctx.lineTo(this.x + layout.cw - 11, this.y + 11); ctx.stroke();
+                }
+            } else {
+                const gradient = ctx.createLinearGradient(this.x, this.y, this.x + layout.cw, this.y + layout.ch);
+                gradient.addColorStop(0, '#2a2a2a'); gradient.addColorStop(1, '#111111');
+                ctx.fillStyle = gradient; ctx.fill();
+                ctx.lineWidth = 3; ctx.strokeStyle = 'var(--isuzu-red)'; ctx.stroke();
+                ctx.strokeStyle = 'rgba(237, 26, 59, 0.15)'; ctx.lineWidth = 2; ctx.beginPath();
+                for(let i=0; i<layout.cw; i+=10) { ctx.moveTo(this.x + i, this.y); ctx.lineTo(this.x, this.y + i); } ctx.stroke();
+                ctx.fillStyle = 'var(--isuzu-red)'; ctx.font = `900 ${layout.cw * 0.22}px 'Prompt', sans-serif`;
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText("ISUZU", cx, cy - 10);
+                ctx.fillStyle = '#ffffff'; ctx.font = `600 ${layout.cw * 0.1}px 'Prompt', sans-serif`; ctx.fillText("SERVICE MATCH", cx, cy + 12);
+            }
+            ctx.restore();
+        }
+
+        drawIcon(ctx) {
+            const cx = this.x + layout.cw / 2; const cy = this.y + layout.ch / 2 - 10; const s = layout.cw * 0.18; 
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `600 ${layout.cw * 0.12}px 'Prompt', sans-serif`;
+
+            if (this.type === 1) { 
+                ctx.fillStyle = '#F5B041'; ctx.beginPath(); ctx.roundRect(cx - s*0.8, cy - s, s*1.6, s*2, 5); ctx.fill();
+                ctx.fillStyle = '#E67E22'; ctx.fillRect(cx - s*0.8, cy + s*0.2, s*1.6, s*0.8);
+                ctx.fillStyle = '#333'; ctx.fillText("Genuine Oil", cx, cy + s*2.2);
+            } else if (this.type === 2) { 
+                ctx.fillStyle = '#5D6D7E'; ctx.beginPath(); ctx.arc(cx, cy, s*1.2, Math.PI, 0); ctx.lineTo(cx + s*0.8, cy + s*0.5); ctx.lineTo(cx - s*0.8, cy + s*0.5); ctx.fill();
+                ctx.fillStyle = '#34495E'; ctx.beginPath(); ctx.arc(cx, cy, s*0.8, Math.PI, 0); ctx.fill();
+                ctx.fillStyle = '#333'; ctx.fillText("Brake Pads", cx, cy + s*2.2);
+            } else if (this.type === 3) { 
+                ctx.fillStyle = '#5DADE2'; ctx.beginPath(); ctx.moveTo(cx - s*1.2, cy); ctx.quadraticCurveTo(cx, cy - s*1.5, cx + s*1.2, cy); ctx.quadraticCurveTo(cx, cy + s*1.5, cx - s*1.2, cy); ctx.fill();
+                ctx.fillStyle = '#FDFEFE'; ctx.beginPath(); ctx.arc(cx + s*0.3, cy, s*0.4, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#333'; ctx.fillText("Headlight", cx, cy + s*2.2);
+            } else if (this.type === 4) { 
+                ctx.fillStyle = '#ED1A3B'; ctx.beginPath(); ctx.arc(cx, cy - s*0.6, s*0.7, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(cx, cy + s*1.2, s*1.1, Math.PI, 0); ctx.fill();
+                ctx.fillStyle = '#333'; ctx.fillText("Technician", cx, cy + s*2.2);
+            }
+        }
+
+        update(dt) {
+            if (this.flipping) { this.scaleX -= FLIP_ANIM_SPEED * dt; if (this.scaleX <= 0) { this.scaleX = 0; this.state = this.targetState; this.flipping = false; }
+            } else if (this.scaleX < 1) { this.scaleX += FLIP_ANIM_SPEED * dt; if (this.scaleX > 1) this.scaleX = 1; }
+            if (this.state === 'matched' && this.matchedAnimTimer > 0) this.matchedAnimTimer -= dt;
+        }
+
+        flip(newState) {
+            if (this.state !== newState && !this.flipping) { this.targetState = newState; this.flipping = true; if(newState === 'faceup') sfxFlip(); }
+        }
+    }
+
+    /** --- CORE LOGIC --- */
+    function resizeCanvas() {
+        const rect = canvasWrapper.getBoundingClientRect();
+        canvas.width = rect.width; canvas.height = rect.height;
+        calcGrid();
+        cards.forEach(c => { c.updatePositionFromGrid(); if (gameState !== 'shuffling') { c.x = c.targetX; c.y = c.targetY; } });
+        draw();
+    }
+
+    function calcGrid() {
+        layout.cols = 4; layout.rows = 2; layout.padding = Math.min(canvas.width * 0.04, 20);
+        const availableW = canvas.width - (layout.padding * (layout.cols + 1));
+        const availableH = canvas.height - (layout.padding * (layout.rows + 1));
+        layout.cw = availableW / layout.cols; layout.ch = availableH / layout.rows;
+        
+        const targetAspect = 1.35;
+        if (layout.cw * targetAspect > layout.ch) layout.cw = layout.ch / targetAspect; else layout.ch = layout.cw * targetAspect;
+        const maxW = 160; if (layout.cw > maxW) { layout.cw = maxW; layout.ch = maxW * targetAspect; }
+        
+        const totalW = layout.cols * layout.cw + (layout.cols - 1) * layout.padding;
+        const totalH = layout.rows * layout.ch + (layout.rows - 1) * layout.padding;
+        layout.startX = (canvas.width - totalW) / 2; layout.startY = (canvas.height - totalH) / 2; 
+    }
+
+    function hideAllScreens() { Object.values(screens).forEach(s => s.classList.add('hidden')); }
+    function showScreen(screenId) { hideAllScreens(); document.getElementById(screenId).classList.remove('hidden'); }
+
+    function formatTime(seconds) {
+        const m = Math.floor(seconds / 60); const s = Math.floor(seconds % 60); const ms = Math.floor((seconds % 1) * 1000);
+        return `${m}:${s.toString().padStart(2, '0')}.${ms.toString().padStart(3, '0')}`;
+    }
+
+    function showToast(msg) { toastEl.innerText = msg; toastEl.classList.add('show'); setTimeout(() => toastEl.classList.remove('show'), 3000); }
+    function easeInOutQuad(t) { return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; }
+
+    /** --- GAME FLOW --- */
+    function saveNameAndStart() {
+        initAudio(); 
+        const input = document.getElementById('player-name-input').value.trim();
+        playerName = input === "" ? "Guest" : input.substring(0, 20);
+        let displayHudName = playerName.length > 8 ? playerName.substring(0,8) + '...' : playerName;
+        hudEls.name.innerText = displayHudName;
+        resetFullGame();
+    }
+
+    function resetFullGame() {
+        level = 1; globalTime = 0; score = 0; streak = 0;
+        permanentMistakes = 0; tempMistakes = 0;
+        hideAllScreens();
+        hudContainer.style.display = 'flex';
+        setTimeout(() => resizeCanvas(), 10);
+        startLevel();
+    }
+
+    function startLevel() {
+        // Calculate mistakes allowed for THIS level
+        mistakesAllowed = 2 + permanentMistakes + tempMistakes; 
+        
+        // Reset tempMistakes immediately so it doesn't carry over to next levels
+        tempMistakes = 0; 
+        
+        mistakesMade = 0; matchesFound = 0; selectedCards = []; cards = []; floatingTexts = [];
+
+        const bgIndex = Math.min(level - 1, levelBackgrounds.length - 1);
+        container.style.background = levelBackgrounds[bgIndex];
+
+        updateHUD(); startBGM();
+
+        maxShuffles = level;
+        let types = [1, 1, 2, 2, 3, 3, 4, 4]; types.sort(() => Math.random() - 0.5);
+        for (let i = 0; i < 8; i++) {
+            let card = new Card(i, types[i], i);
+            card.state = 'faceup'; card.targetState = 'faceup'; cards.push(card);
+        }
+
+        gameState = 'memorize'; stateTimer = MEMORIZE_TIME;
+        memBarContainer.style.display = 'block';
+    }
+
+    function startShuffleSequence() {
+        gameState = 'shuffling'; shuffleSequence = 0; memBarContainer.style.display = 'none'; executeShuffleStep();
+    }
+
+    function executeShuffleStep() {
+        if (shuffleSequence >= maxShuffles) { gameState = 'playing'; return; }
+        let indices = [0, 1, 2, 3, 4, 5, 6, 7];
+        for (let i = indices.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [indices[i], indices[j]] = [indices[j], indices[i]]; }
+        cards.forEach((card, i) => { card.gridIndex = indices[i]; card.prevX = card.x; card.prevY = card.y; card.updatePositionFromGrid(); });
+        shuffleProgress = 0; shuffleSequence++;
+    }
+
+    function handleInput(e) {
+        if (gameState !== 'playing') return;
+        const rect = canvas.getBoundingClientRect();
+        let clientX = e.clientX; let clientY = e.clientY;
+        if (e.touches && e.touches.length > 0) { clientX = e.touches[0].clientX; clientY = e.touches[0].clientY; }
+        const x = clientX - rect.left; const y = clientY - rect.top;
+
+        for (let card of cards) {
+            if (x >= card.x && x <= card.x + layout.cw && y >= card.y && y <= card.y + layout.ch) {
+                if (card.state === 'facedown' && !card.flipping && selectedCards.length < 2) {
+                    card.flip('faceup'); selectedCards.push(card);
+                    if (selectedCards.length === 2) checkMatch();
+                }
+                break;
+            }
+        }
+    }
+
+    function checkMatch() {
+        gameState = 'wait'; stateTimer = 0.8; 
+        const [c1, c2] = selectedCards;
+        if (c1.type === c2.type) {
+            matchesFound++; stateTimer = 0.4; streak++; sfxMatch();
+            let comboMulti = 1 + (streak - 1) * 0.5;
+            let pointsEarned = Math.floor(BASE_SCORE * comboMulti);
+            score += pointsEarned;
+
+            setTimeout(() => {
+                const centerX = (c1.x + c2.x) / 2 + layout.cw/2; const centerY = (c1.y + c2.y) / 2;
+                spawnParticles(c1.x + layout.cw/2, c1.y + layout.ch/2); spawnParticles(c2.x + layout.cw/2, c2.y + layout.ch/2);
+                spawnFloatingText(centerX, centerY, `+${pointsEarned}`);
+                if (streak > 1) spawnFloatingText(centerX, centerY - 30, `Combo x${streak}!`, true);
+            }, 100);
+        } else {
+            mistakesMade++; streak = 0; sfxMismatch();
+        }
+        updateHUD(); 
+    }
+
+    function resolveMatch() {
+        const [c1, c2] = selectedCards;
+        if (c1.type === c2.type) {
+            c1.state = 'matched'; c2.state = 'matched'; c1.matchedAnimTimer = 0.5; c2.matchedAnimTimer = 0.5;
+            if (matchesFound >= 4) setTimeout(levelComplete, 600); 
+            else gameState = 'playing';
+        } else {
+            c1.flip('facedown'); c2.flip('facedown');
+            if (mistakesMade > mistakesAllowed) triggerGameOver();
+            else gameState = 'playing';
+        }
+        selectedCards = [];
+    }
+
+    function levelComplete() {
+        stopBGM();
+        if (level === TOTAL_LEVELS) {
+            sfxWin();
+            gameState = 'gamewin'; hudContainer.style.display = 'none'; 
+            document.getElementById('win-player-name').innerText = playerName;
+            document.getElementById('win-score').innerText = score.toLocaleString();
+            document.getElementById('win-time').innerText = formatTime(globalTime);
+            for(let i=0; i<6; i++) setTimeout(() => spawnParticles(canvas.width * Math.random(), canvas.height, 50), i*250);
+            showScreen('screen-win');
+        } else {
+            if ([2, 4, 6, 8].includes(level)) {
+                sfxBoxAppear();
+                gameState = 'mysteryBox'; 
+                
+                // Reset box UI
+                document.getElementById('box-container').style.display = 'block';
+                document.getElementById('reward-result').style.display = 'none';
+                boxOpened = false;
+                
+                showScreen('screen-mysterybox');
+            } else { level++; startLevel(); }
+        }
+    }
+
+    function openMysteryBox() {
+        if(boxOpened) return;
+        boxOpened = true;
+        sfxBoxOpen();
+        
+        document.getElementById('box-container').style.display = 'none';
+        
+        setTimeout(() => {
+            const r = Math.floor(Math.random() * 4) + 1; // 1 to 4
+            let icon = ''; let title = ''; let desc = '';
+            
+            if (r === 1) {
+                icon = '🙏'; title = 'คำอวยพรล้วนๆ'; desc = 'โชคดีนะฮะ! (ไม่ได้อะไรเลย 😅)';
+                sfxRewardNothing();
+            } else if (r === 2) {
+                icon = '🛡️'; title = 'เกราะถาวร!'; desc = 'เพิ่มโควต้าพลาดได้ +1 ครั้งในทุกด่านนับจากนี้';
+                permanentMistakes += 1;
+                sfxRewardGood();
+            } else if (r === 3) {
+                icon = '⏳'; title = 'เกราะชั่วคราว!'; desc = 'ได้แต้มพลาด Extra +1 ครั้ง\n(ใช้ได้เฉพาะด่านต่อไปเท่านั้น)';
+                tempMistakes += 1;
+                sfxRewardGood();
+            } else if (r === 4) {
+                icon = '💎'; title = 'โบนัสคะแนน!'; desc = 'รับฟรี 500 คะแนน 🚀';
+                score += 500;
+                updateHUD();
+                sfxRewardGood();
+            }
+            
+            document.getElementById('reward-icon').innerText = icon;
+            document.getElementById('reward-title').innerText = title;
+            document.getElementById('reward-desc').innerText = desc;
+            document.getElementById('reward-result').style.display = 'block';
+            
+            // Add some particle effects
+            const rect = document.getElementById('screen-mysterybox').getBoundingClientRect();
+            spawnParticles(rect.width/2, rect.height/2, 30);
+            
+        }, 600);
+    }
+
+    function continueFromBox() {
+        level++; hideAllScreens(); startLevel();
+    }
+
+    function triggerGameOver() {
+        stopBGM(); sfxLose();
+        gameState = 'gameover'; hudContainer.style.display = 'none'; 
+        document.getElementById('go-player-name').innerText = playerName;
+        document.getElementById('go-level').innerText = level;
+        document.getElementById('go-score').innerText = score.toLocaleString();
+        document.getElementById('go-time').innerText = formatTime(globalTime);
+        showScreen('screen-gameover');
+    }
+
+    /** --- UPDATE & DRAW --- */
+    function updateHUD() {
+        hudEls.level.innerText = Math.min(level, 10);
+        hudEls.score.innerText = score.toLocaleString();
+        hudEls.streak.innerText = streak > 0 ? `x${streak}` : '0';
+        
+        if(streak >= 2) hudEls.streak.style.color = 'var(--isuzu-gold)'; 
+        else hudEls.streak.style.color = '#8e44ad';
+
+        let left = Math.max(0, mistakesAllowed - mistakesMade);
+        hudEls.mistakes.innerText = left;
+        if(left === 0) hudEls.mistakes.classList.add('danger');
+        else hudEls.mistakes.classList.remove('danger');
+    }
+
+    function update(dt) {
+        if (['memorize', 'shuffling', 'playing', 'wait'].includes(gameState)) {
+            globalTime += dt; hudEls.time.innerText = formatTime(globalTime);
+        }
+        cards.forEach(c => c.update(dt));
+        for (let i = particles.length - 1; i >= 0; i--) { particles[i].update(dt); if (particles[i].life <= 0) particles.splice(i, 1); }
+        for (let i = floatingTexts.length - 1; i >= 0; i--) { floatingTexts[i].update(dt); if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1); }
+
+        if (gameState === 'memorize') {
+            stateTimer -= dt; let progress = Math.max(0, stateTimer / MEMORIZE_TIME); memBar.style.width = `${progress * 100}%`;
+            if (stateTimer <= 0) { cards.forEach(c => c.flip('facedown')); gameState = 'wait'; stateTimer = 0.5; }
+        } else if (gameState === 'wait' && selectedCards.length === 0) {
+            stateTimer -= dt; if (stateTimer <= 0) startShuffleSequence();
+        } else if (gameState === 'shuffling') {
+            shuffleProgress += dt / SHUFFLE_DURATION; let p = Math.min(shuffleProgress, 1.0); let easeP = easeInOutQuad(p);
+            cards.forEach(c => { c.x = c.prevX + (c.targetX - c.prevX) * easeP; c.y = c.prevY + (c.targetY - c.prevY) * easeP; });
+            if (p >= 1.0) executeShuffleStep();
+        } else if (gameState === 'wait' && selectedCards.length === 2) {
+            stateTimer -= dt; if (stateTimer <= 0) resolveMatch();
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (gameState !== 'nameInput' && gameState !== 'howto') {
+            const sortedCards = [...cards].sort((a,b) => { if(a.flipping || b.flipping) return a.flipping ? 1 : -1; return 0; });
+            sortedCards.forEach(c => c.draw(ctx));
+        }
+
+        particles.forEach(p => p.draw(ctx));
+        floatingTexts.forEach(ft => ft.draw(ctx));
+
+        // Score Capture UI
+        if (gameState === 'capturing') {
+            let isWin = (capturePreviousState === 'gamewin');
+            let titleText = isWin ? "YOU WIN!" : "GAME OVER";
+            let titleColor = isWin ? '#4CAF50' : '#ED1A3B';
+            let subText = isWin ? "เคลียร์ครบ 10 เลเวลด้วยคะแนน" : `มาถึงด่านที่ ${level} ด้วยคะแนน`;
+
+            ctx.fillStyle = 'rgba(17,17,17, 0.85)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2; const cy = canvas.height / 2;
+            const boxW = Math.min(canvas.width * 0.9, 500); const boxH = 400;
+            
+            ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 20;
+            ctx.beginPath(); ctx.roundRect(cx - boxW/2, cy - boxH/2, boxW, boxH, 20); ctx.fill(); ctx.shadowBlur = 0; 
+            
+            ctx.fillStyle = 'var(--isuzu-red)'; ctx.beginPath();
+            ctx.roundRect(cx - boxW/2, cy - boxH/2, boxW, 10, {tl: 20, tr: 20, bl: 0, br: 0}); ctx.fill();
+
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            
+            ctx.fillStyle = titleColor; ctx.font = `800 40px 'Prompt', sans-serif`; ctx.fillText(titleText, cx, cy - 130);
+            ctx.fillStyle = '#333'; ctx.font = `600 22px 'Prompt', sans-serif`; ctx.fillText(`ผู้เล่น: ${playerName}`, cx, cy - 80);
+            ctx.font = `400 18px 'Prompt', sans-serif`; ctx.fillText(subText, cx, cy - 30);
+
+            ctx.fillStyle = 'var(--isuzu-gold)'; ctx.font = `800 55px 'Prompt', sans-serif`;
+            ctx.shadowColor = 'rgba(0,0,0,0.2)'; ctx.shadowBlur = 4;
+            ctx.fillText(score.toLocaleString(), cx, cy + 25); ctx.shadowBlur = 0;
+
+            ctx.fillStyle = '#666'; ctx.font = `400 16px 'Prompt', sans-serif`; ctx.fillText(`เวลาทั้งหมด: ${formatTime(globalTime)}`, cx, cy + 80);
+            ctx.fillStyle = '#111'; ctx.font = `900 24px 'Prompt', sans-serif`; ctx.fillText("ISUZU SERVICE MATCH", cx, cy + 150);
+        }
+    }
+
+    function gameLoop(timestamp) {
+        const dt = Math.min((timestamp - lastTime) / 1000, 0.1); 
+        lastTime = timestamp;
+        if (gameState !== 'capturing') update(dt);
+        draw();
+        animId = requestAnimationFrame(gameLoop);
+    }
+
+    /** --- SOCIAL & EXPORT --- */
+    function saveScoreImage() {
+        capturePreviousState = gameState;
+        gameState = 'capturing'; draw(); 
+        try {
+            const dataURL = canvas.toDataURL('image/png', 1.0);
+            const link = document.createElement('a');
+            link.download = `Isuzu_Match_Score_${playerName}_${score}.png`;
+            link.href = dataURL; document.body.appendChild(link);
+            link.click(); document.body.removeChild(link);
+            showToast("กำลังบันทึกรูปภาพ...");
+        } catch(e) { console.error("Canvas export failed", e); showToast("ไม่สามารถบันทึกรูปภาพได้"); }
+        gameState = capturePreviousState;
+    }
+
+    function copyReviewText() {
+        let levelText = (gameState === 'gamewin') ? "เคลียร์ครบ 10 เลเวล!" : `ไปถึงเลเวล ${level}`;
+        const text = `รอนานไหม? ลองมาเล่นเกม Isuzu Service Match สนุกมาก!\nผู้เล่น: ${playerName}\nผลการเล่น: ${levelText}\nคะแนน: ${score.toLocaleString()}\nเวลา: ${formatTime(globalTime)}\n#IsuzuThailand #IsuzuService`;
+        const textArea = document.createElement("textarea"); textArea.value = text;
+        textArea.style.position = "fixed"; textArea.style.left = "-9999px";
+        document.body.appendChild(textArea); textArea.focus(); textArea.select();
+        try { document.execCommand('copy'); showToast("คัดลอกข้อความสำเร็จ! นำไปโพสต์ได้เลย"); } 
+        catch (err) { console.error('Copy fallback failed', err); showToast("อุปกรณ์นี้ไม่รองรับการคัดลอกอัตโนมัติ"); }
+        document.body.removeChild(textArea);
+    }
+
+    /** --- INIT --- */
+    window.addEventListener('resize', resizeCanvas);
+    canvas.addEventListener('pointerdown', handleInput);
+    canvas.addEventListener('touchstart', (e) => { if(e.target === canvas) e.preventDefault(); }, {passive: false});
+
+    resizeCanvas();
+    animId = requestAnimationFrame(gameLoop);
+    showScreen('screen-name');
+
+</script>
+</body>
+</html>
